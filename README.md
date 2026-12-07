@@ -112,6 +112,10 @@ $conn->commit();
 $legacy = $factory->fromPdo($existingPdo);
 ```
 
+### SQLite transactions take the write lock at the start
+
+`SqLite::beginTransaction()` begins the transaction holding the database's write lock. Writers queue up for the busy timeout (PDO default: 60 s) instead of being refused with `database is locked` at their first write, which is what happens to a deferred transaction that has read before its first write. In WAL mode readers keep reading meanwhile. A transaction that only reads holds the write lock too. `PDO::inTransaction()`, `commit()` and `rollBack()` stay accurate on the raw handle.
+
 ### Transaction-sticky reads
 
 While the writer has an open transaction, `getReader()` returns the writer instead of an
