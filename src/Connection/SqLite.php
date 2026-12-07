@@ -50,6 +50,48 @@ final class SqLite extends PdoConnection
     }
 
     /**
+     * Begins the transaction holding the write lock (BEGIN IMMEDIATE).
+     *
+     * PDO's own BEGIN is deferred: the lock is taken at the first write. A
+     * transaction that has read before that write is refused at once
+     * ("database is locked") when the lock is not free or the data it read
+     * has changed, without using the busy timeout. Taking the lock at the
+     * start makes writers queue up for the timeout instead.
+     * PDO has to know the transaction (inTransaction(), commit(), rollBack()),
+     * so its deferred BEGIN is issued first and swapped for the immediate one.
+     *
+     * @throws RuntimeException If the transaction cannot be begun or the write lock is not obtained
+     */
+    public function beginTransaction(): void
+    {
+        $pdo = $this->pdo();
+        $pdoKnowsTransaction = false;
+
+        try {
+            $pdo->beginTransaction();
+            $pdoKnowsTransaction = true;
+            $pdo->exec('ROLLBACK');
+            $pdo->exec('BEGIN IMMEDIATE');
+        } catch (\PDOException $e) {
+            if ($pdoKnowsTransaction) {
+                // PDO still reports a transaction that SQLite no longer has: bring both back in line.
+                try {
+                    $pdo->exec('BEGIN');
+                    $pdo->rollBack();
+                } catch (\PDOException) {
+                    // The cause below is what matters.
+                }
+            }
+
+            throw new RuntimeException(
+                'Failed to begin transaction: ' . $e->getMessage(),
+                (int) $e->getCode(),
+                $e
+            );
+        }
+    }
+
+    /**
      * Validates the path, opens the file and applies the PRAGMAs.
      *
      * @throws RuntimeException On invalid path, connection error or PRAGMA failure (previous: the PDOException);
