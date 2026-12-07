@@ -20,6 +20,8 @@ Connections always injected — never created internally by consumers.
 
 **Lazy:** `mysql()`/`postgres()`/`sqlite()` open no socket and no file. The connection opens on first access (`pdo()`, a query, a transaction); a request without DB access opens no connection. A connection error is thrown there (same `RuntimeException`), not at creation. `isConnected()` is `false` until the first access; `connect()` connects eagerly; an explicit `disconnect()` is not reopened implicitly. SQLite validates the path and applies its PRAGMAs (foreign_keys, WAL, …) at the first open and after every `reconnect()` (a failing PRAGMA, e.g. a file that is not a database, is a `RuntimeException('Could not apply SQLite PRAGMAs: …', previous: PDOException)` and leaves the connection closed); for `:memory:` `reconnect()` keeps an open handle (a new handle would be an empty database), only an explicit `disconnect()` followed by `reconnect()` yields a fresh one. A failed pool health check names its cause: `RuntimeException('Writer connection health check failed: <cause>', previous: $e)` (same for readers).
 
+**SQLite transactions:** `SqLite::beginTransaction()` takes the write lock at the start (`BEGIN IMMEDIATE`). Writers queue up for the busy timeout (PDO default 60 s) instead of being refused with `database is locked` at the first write; readers keep reading in WAL mode; a transaction that only reads holds the write lock too. `PDO::inTransaction()`/`commit()`/`rollBack()` stay accurate on the raw handle. If the lock is not obtained: `RuntimeException('Failed to begin transaction: …')`, the connection is not in a transaction.
+
 ## FACTORY SIGNATURES
 ```php
 $factory = new ConnectionFactory();
